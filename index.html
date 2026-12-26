@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14171c">
+<title>Test App</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:#14171c;color:#e8e6e1;font:17px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
+header,footer{display:flex;gap:8px;padding:10px;align-items:center}
+h1{flex:1;margin:0;font-size:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+button{font:inherit;color:inherit;background:#252a33;border:0;border-radius:8px;min-height:46px;padding:0 14px}
+main{flex:1;overflow:auto;padding:0 10px}
+.row{display:flex;gap:6px;border-bottom:1px solid #252a33;padding:4px 0}
+.row .open{flex:1;background:none;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+footer button{flex:1}
+textarea{width:100%;height:100%;background:none;color:inherit;border:0;outline:0;resize:none;font:inherit}
+p{color:#9aa0aa;text-align:center;margin-top:40px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><button id="back">Back</button><h1 id="title"></h1><button id="rename">Rename</button></header>
+<main id="main"></main>
+<footer id="add"><button id="newFolder">New folder</button><button id="newNote">New note</button></footer>
+<footer id="edit"><button id="save">Save note</button></footer>
+<script>
+const KEY='testapp-notes', $=id=>document.getElementById(id);
+let items=[];
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){alert('Could not load your notes.')}
+const find=id=>items.find(i=>i.id===id);
+const current=()=>find(location.hash.slice(1));
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(items));return true}
+  catch(e){alert('Could not save. Phone storage may be full.');return false}
+}
+function create(type){
+  const name=(prompt(type==='folder'?'Folder name':'Note name')||'').trim();
+  if(!name)return;
+  const here=current();
+  const item={id:'i'+Date.now().toString(36),parent:here?here.id:null,type,name,text:''};
+  items.push(item);save();
+  if(type==='note')location.hash=item.id;else render();
+}
+function remove(item){
+  const msg=item.type==='folder'?'Delete folder "'+item.name+'" and everything inside it?':'Delete note "'+item.name+'"?';
+  if(!confirm(msg))return;
+  const gone=new Set([item.id]);
+  let grew=true;
+  while(grew){grew=false;for(const i of items)if(gone.has(i.parent)&&!gone.has(i.id)){gone.add(i.id);grew=true}}
+  items=items.filter(i=>!gone.has(i.id));save();render();
+}
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+function render(){
+  const here=current(), note=here&&here.type==='note', main=$('main');
+  $('title').textContent=here?here.name:'Notes';
+  $('back').hidden=$('rename').hidden=!here;
+  $('add').hidden=!!note;$('edit').hidden=!note;
+  main.textContent='';
+  if(note){
+    const box=el('textarea',{value:here.text,placeholder:'Start writing'});
+    box.oninput=()=>{here.text=box.value;$('save').textContent=save()?'Saved':'Not saved'};
+    $('save').textContent='Save note';
+    main.append(box);return;
+  }
+  const list=items.filter(i=>i.parent===(here?here.id:null))
+    .sort((a,b)=>a.type.localeCompare(b.type)||a.name.localeCompare(b.name));
+  if(!list.length)main.append(el('p',{textContent:'Nothing here yet. Add a folder or a note below.'}));
+  for(const item of list){
+    const row=el('div',{className:'row'});
+    row.append(
+      el('button',{className:'open',textContent:(item.type==='folder'?'📁 ':'📄 ')+item.name,onclick:()=>location.hash=item.id}),
+      el('button',{textContent:'Delete',onclick:()=>remove(item)}));
+    main.append(row);
+  }
+}
+$('newFolder').onclick=()=>create('folder');
+$('newNote').onclick=()=>create('note');
+$('save').onclick=()=>{if(save())$('save').textContent='Saved'};
+$('back').onclick=()=>{location.hash=current()?.parent||''};
+$('rename').onclick=()=>{
+  const here=current(), name=(prompt('New name',here.name)||'').trim();
+  if(name){here.name=name;save();render()}
+};
+onhashchange=render;
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+</script>
+</body>
+</html>
